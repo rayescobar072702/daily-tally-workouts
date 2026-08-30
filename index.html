@@ -9,9 +9,462 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Workouts" />
+  <meta name="format-detection" content="telephone=no" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #081018;
+      --bg-2: #0e1824;
+      --panel: #122033;
+      --panel-2: #1a3348;
+      --line: rgba(140, 190, 230, 0.16);
+      --text: #e8f1f8;
+      --muted: #8aa3b8;
+      --accent: #3ee0a5;
+      --accent-2: #62d4ff;
+      --push: #62d4ff;
+      --plank: #3ee0a5;
+      --side: #ff9ad5;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+      --safe-l: env(safe-area-inset-left, 0px);
+      --safe-r: env(safe-area-inset-right, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    body {
+      padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(20px + var(--safe-b)) calc(12px + var(--safe-l));
+      background:
+        radial-gradient(900px 420px at 10% -10%, rgba(98,212,255,.14), transparent 50%),
+        radial-gradient(700px 380px at 110% 0%, rgba(62,224,165,.10), transparent 45%),
+        var(--bg);
+      overscroll-behavior-y: contain;
+    }
+    button, select, textarea, input { font-family: inherit; font-size: 16px; }
+    button { color: inherit; touch-action: manipulation; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.04em; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .install {
+      margin-top: 10px; background: #16324a; border: 1px solid rgba(98,212,255,.28);
+      border-radius: 14px; padding: 10px 12px; font-size: 13px; line-height: 1.35;
+    }
+    .install.hidden { display: none; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+    .stat {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+      padding: 10px 6px; text-align: center;
+    }
+    .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+    .stat span { color: var(--muted); font-size: 10px; }
+    .toolbar { display: grid; gap: 8px; margin-bottom: 12px; }
+    .year-nav { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; }
+    .month-nav { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; }
+    .btn {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+      min-height: 44px; padding: 8px; font-weight: 700;
+    }
+    .btn.active { background: #16324a; border-color: rgba(98,212,255,.55); color: var(--accent-2); }
+    select.month {
+      background: var(--panel); color: var(--text); border: 1px solid var(--line);
+      border-radius: 14px; min-height: 44px; text-align: center; font-weight: 700; appearance: none;
+    }
+    .legend { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .calendar-card {
+      background: var(--bg-2); border: 1px solid var(--line); border-radius: 20px; padding: 10px 6px 12px;
+    }
+    .weekdays, .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .weekdays div {
+      text-align: center; color: var(--muted); font-size: 11px; font-weight: 700;
+      text-transform: uppercase; padding-bottom: 6px;
+    }
+    .day {
+      min-height: 56px; background: rgba(18,32,51,.78); border: 1px solid transparent;
+      border-radius: 12px; padding: 4px 3px; text-align: left;
+    }
+    .day.empty { background: transparent; pointer-events: none; }
+    .day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+    .day.selected { border-color: rgba(62,224,165,.8); background: #17344a; }
+    .day.has { background: #15273a; }
+    .day .n { font-weight: 700; font-size: 13px; padding-left: 2px; }
+    .mini-rows { margin-top: 3px; display: flex; flex-direction: column; gap: 2px; }
+    .tally-row { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+    .tg {
+      position: relative; display: inline-flex; gap: 2px; height: 10px; align-items: stretch;
+    }
+    .tg i {
+      display: block; width: 1.5px; background: currentColor; border-radius: 1px;
+    }
+    .tg.five i:last-child {
+      position: absolute; left: -1px; right: -1px; top: 4px; height: 1.5px; width: auto;
+      transform: rotate(-55deg); transform-origin: center;
+    }
+    .tg.push, .tally-row.push { color: var(--push); }
+    .tg.plank, .tally-row.plank { color: var(--plank); }
+    .tg.side, .tally-row.side { color: var(--side); }
+    .sheet-scrim {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 20;
+    }
+    .sheet-scrim.open { display: block; }
+    .editor {
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 22px 22px 0 0;
+      padding: 8px 14px calc(16px + var(--safe-b));
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
+      max-height: min(88dvh, 760px); overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      transform: translateY(110%);
+      transition: transform .25s ease;
+    }
+    .editor.open { transform: translateY(0); }
+    .grab { width: 42px; height: 5px; border-radius: 99px; background: rgba(255,255,255,.22); margin: 4px auto 10px; }
+    .editor h2 { margin: 0 0 2px; font-size: 20px; }
+    .when { color: var(--muted); margin-bottom: 10px; font-size: 13px; }
+    .ex { background: var(--panel-2); border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+    .ex-top { display: flex; justify-content: space-between; align-items: baseline; }
+    .ex h3 { margin: 0; font-size: 16px; }
+    .num { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .tally-stage {
+      min-height: 28px; margin: 10px 0 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+    .tg.big { height: 22px; gap: 4px; }
+    .tg.big i { width: 3px; }
+    .tg.big.five i:last-child { top: 10px; height: 3px; }
+    .none { color: var(--muted); font-size: 13px; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .controls button {
+      border: 0; border-radius: 14px; min-height: 52px; font-weight: 800; font-size: 18px;
+    }
+    .minus { background: #ff6b6b; color: #2b0b0b; }
+    .plus { background: var(--accent); color: #062016; }
+    .extra { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .extra button {
+      background: #0d1a28; color: var(--text); border: 1px solid var(--line);
+      border-radius: 12px; min-height: 42px; font-weight: 700;
+    }
+    .notes {
+      width: 100%; min-height: 64px; resize: vertical;
+      background: #0d1a28; color: var(--text);
+      border: 1px solid var(--line); border-radius: 12px; padding: 10px;
+    }
+    .jump { display: grid; grid-template-columns: 1fr 72px; gap: 8px; margin-top: 12px; }
+    .jump input[type="date"] {
+      background: #0d1a28; color: var(--text); border: 1px solid var(--line);
+      border-radius: 12px; min-height: 46px; padding: 8px 10px;
+    }
+    .done {
+      width: 100%; margin-top: 12px; background: var(--accent); color: #062016;
+      border: 0; border-radius: 14px; min-height: 50px; font-weight: 800; font-size: 17px;
+    }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+    footer.note { margin-top: 14px; color: var(--muted); font-size: 12px; }
+    @media (min-width: 820px) {
+      .wrap { max-width: 1180px; }
+      .layout-desk { display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
+      .sheet-scrim { display: none !important; }
+      .editor { position: sticky; top: 16px; transform: none; max-height: none; border-radius: 22px; padding: 18px; }
+      .grab, .done { display: none; }
+      .day { min-height: 86px; }
+    }
+  </style>
 </head>
 <body>
-<p>Loading tracker… open the full file.</p>
+  <div class="wrap">
+    <h1>Workouts</h1>
+    <p class="sub">Push-ups · Planks · Side core · 2026–2027</p>
+    <div class="install" id="installTip">In Safari tap Share, then Add to Home Screen.</div>
+    <div class="stats">
+      <div class="stat"><b id="stat-push">0</b><span>Push-ups</span></div>
+      <div class="stat"><b id="stat-plank">0</b><span>Planks</span></div>
+      <div class="stat"><b id="stat-side">0</b><span>Side core</span></div>
+      <div class="stat"><b id="stat-days">0</b><span>Days</span></div>
+    </div>
+    <div class="toolbar">
+      <div class="year-nav">
+        <button class="btn" id="y2026" type="button">2026</button>
+        <button class="btn" id="y2027" type="button">2027</button>
+        <button class="btn" id="todayBtn" type="button">Today</button>
+      </div>
+      <div class="month-nav">
+        <button class="btn" id="prev" type="button">‹</button>
+        <select class="month" id="monthSelect"></select>
+        <button class="btn" id="next" type="button">›</button>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--push)"></i>Push-ups</span>
+        <span><i class="dot" style="background:var(--plank)"></i>Planks</span>
+        <span><i class="dot" style="background:var(--side)"></i>Side core</span>
+      </div>
+    </div>
+    <div class="layout-desk">
+      <section class="calendar-card">
+        <div class="weekdays"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>
+        <div class="grid" id="grid"></div>
+      </section>
+      <div class="sheet-scrim" id="scrim"></div>
+      <aside class="editor" id="editor">
+        <div class="grab"></div>
+        <h2 id="editTitle">Select a day</h2>
+        <div class="when" id="editWhen">Tap a date, then use + / − to add or remove tallies.</div>
+        <div class="ex" data-ex="push">
+          <div class="ex-top"><h3>Push-ups</h3><div class="num" id="n-push">0</div></div>
+          <div class="tally-stage" id="t-push"></div>
+          <div class="controls">
+            <button type="button" class="minus" data-act="add" data-k="push" data-d="-1">− Take off</button>
+            <button type="button" class="plus" data-act="add" data-k="push" data-d="1">+ Add tally</button>
+          </div>
+          <div class="extra">
+            <button type="button" data-act="add" data-k="push" data-d="5">+5</button>
+            <button type="button" data-act="add" data-k="push" data-d="10">+10</button>
+            <button type="button" data-act="set" data-k="push" data-d="0">Clear</button>
+          </div>
+        </div>
+        <div class="ex" data-ex="plank">
+          <div class="ex-top"><h3>Planks</h3><div class="num" id="n-plank">0</div></div>
+          <div class="tally-stage" id="t-plank"></div>
+          <div class="controls">
+            <button type="button" class="minus" data-act="add" data-k="plank" data-d="-1">− Take off</button>
+            <button type="button" class="plus" data-act="add" data-k="plank" data-d="1">+ Add tally</button>
+          </div>
+          <div class="extra">
+            <button type="button" data-act="add" data-k="plank" data-d="5">+5</button>
+            <button type="button" data-act="set" data-k="plank" data-d="0">Clear</button>
+          </div>
+        </div>
+        <div class="ex" data-ex="side">
+          <div class="ex-top"><h3>Side core</h3><div class="num" id="n-side">0</div></div>
+          <div class="tally-stage" id="t-side"></div>
+          <div class="controls">
+            <button type="button" class="minus" data-act="add" data-k="side" data-d="-1">− Take off</button>
+            <button type="button" class="plus" data-act="add" data-k="side" data-d="1">+ Add tally</button>
+          </div>
+          <div class="extra">
+            <button type="button" data-act="add" data-k="side" data-d="5">+5</button>
+            <button type="button" data-act="set" data-k="side" data-d="0">Clear</button>
+          </div>
+        </div>
+        <label for="notes" style="display:block;margin:4px 0 6px;font-weight:600;">Notes</label>
+        <textarea id="notes" class="notes" placeholder="How it felt, left/right, hold time…"></textarea>
+        <div class="jump">
+          <input type="date" id="jumpDate" min="2026-01-01" max="2027-12-31" />
+          <button class="btn" id="jumpBtn" type="button">Go</button>
+        </div>
+        <button class="done" id="doneBtn" type="button">Done</button>
+        <p class="hint">+ adds a tally. − takes one off. Changes save right away.</p>
+      </aside>
+    </div>
+    <footer class="note">Four sticks + a slash = 5. You can edit any past or current day.</footer>
+  </div>
+  <script>
+    (function () {
+      const KEY = "workout-tally-2026-2027-v1";
+      const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      const today = new Date();
+      const todayISO = iso(today);
+      const state = { year: 2026, month: 0, selected: null, data: load() };
+      if (today.getFullYear() === 2026 || today.getFullYear() === 2027) {
+        state.year = today.getFullYear();
+        state.month = today.getMonth();
+        state.selected = todayISO;
+      } else {
+        state.selected = "2026-01-01";
+      }
+      const grid = document.getElementById("grid");
+      const monthSelect = document.getElementById("monthSelect");
+      const editorEl = document.getElementById("editor");
+      const scrim = document.getElementById("scrim");
+      MONTHS.forEach(function (m, i) {
+        const o = document.createElement("option");
+        o.value = String(i);
+        o.textContent = m;
+        monthSelect.appendChild(o);
+      });
+      if (window.navigator.standalone) {
+        document.getElementById("installTip").classList.add("hidden");
+      }
+      function iso(d) {
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+      function parseISO(s) {
+        const p = s.split("-");
+        return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      }
+      function load() {
+        try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }
+        catch (e) { return {}; }
+      }
+      function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(state.data)); }
+        catch (e) {}
+      }
+      function emptyLog() { return { push: 0, plank: 0, side: 0, notes: "" }; }
+      function getDay(key) { return Object.assign(emptyLog(), state.data[key] || {}); }
+      function setCount(key, k, value) {
+        const next = getDay(key);
+        next[k] = Math.max(0, value | 0);
+        if (!next.push && !next.plank && !next.side && !next.notes) delete state.data[key];
+        else state.data[key] = next;
+        save();
+        return next;
+      }
+      function isDesktop() { return window.matchMedia("(min-width: 820px)").matches; }
+      function groupHTML(n, cls, big) {
+        if (!n) return '<span class="none">no tallies yet</span>';
+        const size = big ? " big" : "";
+        let html = "";
+        const fives = Math.floor(n / 5);
+        const rest = n % 5;
+        for (let i = 0; i < fives; i++) {
+          html += '<span class="tg five' + size + " " + cls + '"><i></i><i></i><i></i><i></i><i></i></span>';
+        }
+        if (rest) {
+          html += '<span class="tg' + size + " " + cls + '">';
+          for (let i = 0; i < rest; i++) html += "<i></i>";
+          html += "</span>";
+        }
+        return html;
+      }
+      function renderTallies(el, n, cls, big) { el.innerHTML = groupHTML(n, cls, big); }
+      function openSheet() { editorEl.classList.add("open"); scrim.classList.add("open"); }
+      function closeSheet() {
+        if (isDesktop()) return;
+        editorEl.classList.remove("open");
+        scrim.classList.remove("open");
+      }
+      function renderCalendar() {
+        monthSelect.value = String(state.month);
+        document.getElementById("y2026").classList.toggle("active", state.year === 2026);
+        document.getElementById("y2027").classList.toggle("active", state.year === 2027);
+        const startPad = new Date(state.year, state.month, 1).getDay();
+        const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+        grid.innerHTML = "";
+        let push = 0, plank = 0, side = 0, logged = 0;
+        for (let i = 0; i < startPad; i++) {
+          const e = document.createElement("div");
+          e.className = "day empty";
+          grid.appendChild(e);
+        }
+        for (let d = 1; d <= daysInMonth; d++) {
+          const key = iso(new Date(state.year, state.month, d));
+          const log = getDay(key);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "day";
+          if (key === todayISO) btn.classList.add("today");
+          if (key === state.selected) btn.classList.add("selected");
+          if (log.push || log.plank || log.side || log.notes) { btn.classList.add("has"); logged += 1; }
+          push += log.push; plank += log.plank; side += log.side;
+          btn.innerHTML =
+            '<div class="n">' + d + "</div>" +
+            '<div class="mini-rows">' +
+              (log.push ? '<div class="tally-row push">' + groupHTML(log.push, "push", false) + "</div>" : "") +
+              (log.plank ? '<div class="tally-row plank">' + groupHTML(log.plank, "plank", false) + "</div>" : "") +
+              (log.side ? '<div class="tally-row side">' + groupHTML(log.side, "side", false) + "</div>" : "") +
+            "</div>";
+          btn.addEventListener("click", function () { selectDay(key, true); });
+          grid.appendChild(btn);
+        }
+        document.getElementById("stat-push").textContent = String(push);
+        document.getElementById("stat-plank").textContent = String(plank);
+        document.getElementById("stat-side").textContent = String(side);
+        document.getElementById("stat-days").textContent = String(logged);
+      }
+      function renderEditor() {
+        const key = state.selected;
+        if (!key) return;
+        const d = parseISO(key);
+        const log = getDay(key);
+        document.getElementById("editTitle").textContent = d.toLocaleDateString(undefined, {
+          weekday: "short", month: "short", day: "numeric", year: "numeric"
+        });
+        const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        document.getElementById("editWhen").textContent =
+          key === todayISO ? "Today — tap + to add a tally, − to take one off."
+          : (d < startToday ? "Past day — you can still add or remove tallies."
+          : "Future day — plan ahead or leave blank.");
+        document.getElementById("n-push").textContent = String(log.push);
+        document.getElementById("n-plank").textContent = String(log.plank);
+        document.getElementById("n-side").textContent = String(log.side);
+        renderTallies(document.getElementById("t-push"), log.push, "push", true);
+        renderTallies(document.getElementById("t-plank"), log.plank, "plank", true);
+        renderTallies(document.getElementById("t-side"), log.side, "side", true);
+        document.getElementById("notes").value = log.notes || "";
+      }
+      function selectDay(key, open) {
+        const y = Number(key.slice(0, 4));
+        if (y !== 2026 && y !== 2027) return;
+        state.selected = key;
+        state.year = y;
+        state.month = Number(key.slice(5, 7)) - 1;
+        document.getElementById("jumpDate").value = key;
+        renderEditor();
+        renderCalendar();
+        if (open || isDesktop()) openSheet();
+      }
+      function changeTally(k, act, amount) {
+        if (!state.selected) selectDay(todayISO, true);
+        const cur = getDay(state.selected);
+        const nextVal = act === "set" ? amount : Math.max(0, (cur[k] || 0) + amount);
+        setCount(state.selected, k, nextVal);
+        document.getElementById("n-" + k).textContent = String(nextVal);
+        renderTallies(document.getElementById("t-" + k), nextVal, k, true);
+        renderCalendar();
+      }
+      function onAction(e) {
+        const btn = e.target.closest("button[data-k]");
+        if (!btn || !editorEl.contains(btn)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        changeTally(btn.getAttribute("data-k"), btn.getAttribute("data-act"), Number(btn.getAttribute("data-d")));
+      }
+      editorEl.addEventListener("click", onAction);
+      editorEl.addEventListener("touchend", function (e) {
+        const btn = e.target.closest("button[data-k]");
+        if (!btn) return;
+        e.preventDefault();
+        onAction(e);
+      }, { passive: false });
+      document.getElementById("y2026").onclick = function () { state.year = 2026; renderCalendar(); };
+      document.getElementById("y2027").onclick = function () { state.year = 2027; renderCalendar(); };
+      document.getElementById("prev").onclick = function () {
+        if (state.month === 0) { if (state.year === 2026) return; state.year -= 1; state.month = 11; }
+        else state.month -= 1;
+        renderCalendar();
+      };
+      document.getElementById("next").onclick = function () {
+        if (state.month === 11) { if (state.year === 2027) return; state.year += 1; state.month = 0; }
+        else state.month += 1;
+        renderCalendar();
+      };
+      monthSelect.onchange = function () { state.month = Number(monthSelect.value); renderCalendar(); };
+      document.getElementById("todayBtn").onclick = function () {
+        if (today.getFullYear() < 2026) selectDay("2026-01-01", true);
+        else if (today.getFullYear() > 2027) selectDay("2027-12-31", true);
+        else selectDay(todayISO, true);
+      };
+      document.getElementById("jumpBtn").onclick = function () {
+        const v = document.getElementById("jumpDate").value;
+        if (v) selectDay(v, true);
+      };
+      document.getElementById("notes").addEventListener("input", function (e) {
+        if (!state.selected) return;
+        const next = getDay(state.selected);
+        next.notes = e.target.value;
+        if (!next.push && !next.plank && !next.side && !next.notes) delete state.data[state.selected];
+        else state.data[state.selected] = next;
+        save();
+      });
+      document.getElementById("doneBtn").onclick = closeSheet;
+      scrim.onclick = closeSheet;
+      selectDay(state.selected, isDesktop());
+    })();
+  </script>
 </body>
 </html>
